@@ -41,7 +41,6 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <label>Up / down <input id="vertical" type="range" min="0" max="100" value="50"></label>
 <label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="21000"></label>
 </div>
-<div class="actions"><button id="generate" disabled>Preview</button></div>
 </section>
 <section aria-label="Banner preview and export">
 <h2>2. Preview and export</h2>
@@ -76,7 +75,6 @@ const photo = byId('photo');
 const frame = byId('frame');
 const handle = byId('handle');
 const cropHelp = byId('crop-help');
-const generate = byId('generate');
 const budget = byId('budget');
 const preview = byId('preview');
 const status = byId('status');
@@ -92,6 +90,7 @@ sampler.imageSmoothingQuality = 'high';
 let picture;
 let selection = 0;
 let drag;
+let previewRequest = null;
 
 function setText(text) {
   result.value = text;
@@ -151,9 +150,12 @@ function updateFrame() {
   frame.style.top = (100 * top / picture.height) + '%';
   frame.style.width = (100 * cropWidth / picture.width) + '%';
   frame.style.height = (100 * cropHeight / picture.height) + '%';
-  setText('');
-  context.clearRect(0, 0, width, height);
-  status.textContent = 'Click Preview to generate your banner.';
+  if (previewRequest === null) {
+    previewRequest = requestAnimationFrame(() => {
+      previewRequest = null;
+      refresh();
+    });
+  }
 }
 
 function refresh() {
@@ -185,7 +187,6 @@ file.addEventListener('change', async () => {
   picture = undefined;
   cropper.hidden = true;
   cropHelp.hidden = true;
-  generate.disabled = true;
   setText('');
   context.clearRect(0, 0, width, height);
   status.textContent = 'Opening image…';
@@ -204,7 +205,6 @@ file.addEventListener('change', async () => {
     photo.src = thumbnail.toDataURL();
     cropper.hidden = false;
     cropHelp.hidden = false;
-    generate.disabled = false;
     zoom.value = '1';
     horizontal.value = vertical.value = '50';
     updateFrame();
@@ -215,7 +215,6 @@ file.addEventListener('change', async () => {
   }
 });
 for (const control of [zoom, horizontal, vertical, budget]) control.addEventListener('input', updateFrame);
-generate.addEventListener('click', refresh);
 
 function positionCrop(left, top) {
   const {cropWidth, cropHeight} = crop();
