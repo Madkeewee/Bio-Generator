@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bio Generator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111721;color:#edf1f7;font:16px system-ui,sans-serif}
+main{max-width:850px;margin:auto;padding:32px 20px}h1{margin:0 0 24px;font-size:clamp(26px,5vw,40px)}
+section{background:#1c2634;border:1px solid #354256;border-radius:14px;padding:20px;margin-bottom:16px}
+.controls,.actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}label{display:grid;gap:6px;flex:1;min-width:140px}
+input,button,textarea{font:inherit}input[type=range]{width:100%;accent-color:#69dfd0}
+canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#10151d;border-radius:6px}
+#cropper{position:relative;display:table;max-width:100%;margin:14px auto 0;overflow:hidden;touch-action:none;cursor:move}
+#cropper[hidden]{display:none}#photo{display:block;max-width:100%;max-height:320px;pointer-events:none}
+#frame{position:absolute;border:2px solid #69dfd0;box-shadow:0 0 0 100vmax #0a1016aa;pointer-events:none}
+button{border:0;border-radius:8px;background:#69dfd0;color:#102123;padding:10px 16px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}textarea{width:100%;margin-top:12px;min-height:90px;background:#111721;color:#edf1f7;border:1px solid #46556b;border-radius:8px;padding:8px}
+p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
+</style>
+<main>
+<h1>Bio Generator</h1>
+<section aria-label="Image options">
+<label>Choose an image <input id="file" type="file" accept="image/*"></label>
+<div id="cropper" hidden aria-label="Drag to move the banner crop">
+<img id="photo" alt="Source image with banner crop outline" draggable="false">
+<div id="frame" aria-hidden="true"></div>
+</div>
+<div class="controls">
+<label>Zoom <input id="zoom" type="range" min="1" max="5" step=".05" value="1"></label>
+<label>Left / right <input id="horizontal" type="range" min="0" max="100" value="50"></label>
+<label>Up / down <input id="vertical" type="range" min="0" max="100" value="50"></label>
+<label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="21000"></label>
+</div>
+<p>The 21,442-character GT-R banner survived reopening on desktop. The game’s exact save limit and phone layout are unverified.</p>
+</section>
+<section aria-label="Banner preview and export">
+<canvas id="preview" width="128" height="20" aria-label="128 by 20 tile banner preview"></canvas>
+<output id="status" aria-live="polite">Choose an image to get started.</output>
+<div class="actions">
+<button id="copy" disabled>Copy bio text</button>
+<button id="download" disabled>Download bio text</button>
+</div>
+<label>Bio text <textarea id="result" readonly spellcheck="false"></textarea></label>
+</section>
+</main>
+<script>
+const width = 128;
+const height = 20;
+const byId = id => document.getElementById(id);
+const file = byId('file');
+const zoom = byId('zoom');
+const horizontal = byId('horizontal');
+const vertical = byId('vertical');
+const cropper = byId('cropper');
+const photo = byId('photo');
+const frame = byId('frame');
+const budget = byId('budget');
+const preview = byId('preview');
+const status = byId('status');
+const result = byId('result');
+const copy = byId('copy');
+const download = byId('download');
+const context = preview.getContext('2d');
+const source = document.createElement('canvas');
+source.width = width;
+source.height = height;
+const sampler = source.getContext('2d', { willReadFrequently: true });
+sampler.imageSmoothingQuality = 'high';
+let picture;
+let selection = 0;
+
+function setText(text) {
+  result.value = text;
+  copy.disabled = !text;
+  download.disabled = !text;
+}
+
+function encode(pixels, sampleWidth, colorStep) {
+  const rendered = context.createImageData(width, height);
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    const runs = [];
+    let previous = '';
+    let length = 0;
+    for (let x = 0; x < width; x++) {
+      const groupStart = Math.floor(x / sampleWidth) * sampleWidth;
+      const sampleX = Math.min(width - 1, groupStart + Math.floor(sampleWidth / 2));
+      const sample = (y * width + sampleX) * 4;
+      const destination = (y * width + x) * 4;
+      const rgb = [0, 1, 2].map(channel =>
+        Math.min(255, Math.round(pixels[sample + channel] / colorStep) * colorStep)
+      );
+      rendered.data.set([...rgb, 255], destination);
+      const hex = rgb.map(value => value.toString(16).padStart(2, '0')).join('');
+      if (previous !== hex && length) {
+        runs.push('<mark=#' + previous + '>' + 'X'.repeat(length) + '</mark>');
+        length = 0;
+      }
+      previous = hex;
+      length++;
+    }
+    runs.push('<mark=#' + previous + '>' + 'X'.repeat(length) + '</mark>');
+    rows.push(runs.join(''));
+  }
+  return {
+    rendered,
+    text: '<size=7><line-height=45%><align=center>' + rows.join('<br><align=center>')
+  };
+}
+
+function refresh() {
+  if (!picture) return;
+  const cropWidth = Math.min(picture.width, picture.height * width / height) / Number(zoom.value);
+  const cropHeight = cropWidth * height / width;
+  const left = (picture.width - cropWidth) * Number(horizontal.value) / 100;
+  const top = (picture.height - cropHeight) * Number(vertical.value) / 100;
+  frame.style.left = (100 * left / picture.width) + '%';
+  frame.style.top = (100 * top / picture.height) + '%';
+  frame.style.width = (100 * cropWidth / picture.width) + '%';
+  frame.style.height = (100 * cropHeight / picture.height) + '%';
+  sampler.fillStyle = '#10151d';
+  sampler.fillRect(0, 0, width, height);
+  sampler.drawImage(picture, left, top, cropWidth, cropHeight, 0, 0, width, height);
+  const pixels = sampler.getImageData(0, 0, width, height).data;
+  const limit = Math.max(4000, Math.min(56445, Number(budget.value) || 21000));
+  const settings = [[1,1],[1,8],[1,16],[1,32],[2,16],[2,32],[3,32],[4,32],[4,64],[8,64],[16,128],[32,128],[64,128],[128,128]];
+  for (const [sampleWidth, colorStep] of settings) {
+    const banner = encode(pixels, sampleWidth, colorStep);
+    if (banner.text.length <= limit) {
+      context.putImageData(banner.rendered, 0, 0);
+      setText(banner.text);
+      status.textContent = banner.text.length.toLocaleString() + ' characters · 128 × 20 tiles';
+      return;
+    }
+  }
+  setText('');
+  status.textContent = 'Raise the character budget to export this image.';
+}
+
+file.addEventListener('change', async () => {
+  const request = ++selection;
+  const chosen = file.files[0];
+  if (!chosen) return;
+  picture = undefined;
+  cropper.hidden = true;
+  setText('');
+  context.clearRect(0, 0, width, height);
+  status.textContent = 'Opening image…';
+  const url = URL.createObjectURL(chosen);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (request !== selection) return;
+    picture = image;
+    const thumbnail = document.createElement('canvas');
+    const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
+    thumbnail.width = Math.max(1, Math.round(image.width * scale));
+    thumbnail.height = Math.max(1, Math.round(image.height * scale));
+    thumbnail.getContext('2d').drawImage(image, 0, 0, thumbnail.width, thumbnail.height);
+    photo.src = thumbnail.toDataURL();
+    cropper.hidden = false;
+    zoom.value = '1';
+    horizontal.value = vertical.value = '50';
+    refresh();
+  } catch {
+    if (request === selection) status.textContent = 'This image could not be opened. Try a PNG, JPEG, or WebP.';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+for (const control of [zoom, horizontal, vertical, budget]) control.addEventListener('input', refresh);
+
+function moveCrop(event) {
+  const bounds = photo.getBoundingClientRect();
+  const cropWidth = Math.min(picture.width, picture.height * width / height) / Number(zoom.value);
+  const cropHeight = cropWidth * height / width;
+  const centerX = (event.clientX - bounds.left) / bounds.width * picture.width;
+  const centerY = (event.clientY - bounds.top) / bounds.height * picture.height;
+  if (picture.width > cropWidth) {
+    horizontal.value = Math.max(0, Math.min(100, 100 * (centerX - cropWidth / 2) / (picture.width - cropWidth)));
+  }
+  if (picture.height > cropHeight) {
+    vertical.value = Math.max(0, Math.min(100, 100 * (centerY - cropHeight / 2) / (picture.height - cropHeight)));
+  }
+  refresh();
+}
+cropper.addEventListener('pointerdown', event => {
+  if (!picture || event.button !== 0) return;
+  cropper.setPointerCapture(event.pointerId);
+  moveCrop(event);
+});
+cropper.addEventListener('pointermove', event => {
+  if (picture && cropper.hasPointerCapture(event.pointerId)) moveCrop(event);
+});
+
+copy.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    status.textContent = 'Bio text copied · ' + result.value.length.toLocaleString() + ' characters';
+  } catch {
+    result.focus();
+    result.select();
+    status.textContent = 'Bio text selected. Press Ctrl+C or use your device’s Copy command.';
+  }
+});
+download.addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([result.value], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'dark-war-bio.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</html>
+
