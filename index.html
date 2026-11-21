@@ -13,7 +13,7 @@ figure img{display:block;width:100%;height:auto;border-radius:6px}figcaption{mar
 @media(max-width:720px){.layout{grid-template-columns:minmax(0,1fr)}}
 section{background:#1c2634;border:1px solid #354256;border-radius:14px;padding:20px;margin-bottom:16px}
 .controls,.actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}label{display:grid;gap:6px;flex:1;min-width:140px}
-input,button,textarea{font:inherit}input[type=range]{width:100%;accent-color:#69dfd0}
+input,button,textarea{font:inherit}
 canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#10151d;border-radius:6px}
 #cropper{position:relative;display:table;max-width:100%;margin:14px auto 0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move}
 #cropper[hidden]{display:none}#photo{display:block;max-width:100%;max-height:320px;pointer-events:none}
@@ -34,11 +34,8 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <img id="photo" alt="Source image with banner crop outline" draggable="false">
 <div id="frame" aria-hidden="true"><span id="handle"></span></div>
 </div>
-<p id="crop-help" hidden>Drag to move the frame. Drag the teal corner, use the Zoom slider, or scroll over the photo to resize it.</p>
+<p id="crop-help" hidden>Drag to move the frame. Drag the teal corner or scroll over the photo to resize it.</p>
 <div class="controls">
-<label>Zoom <input id="zoom" type="range" min="1" max="20" step=".01" value="1"></label>
-<label>Left / right <input id="horizontal" type="range" min="0" max="100" value="50"></label>
-<label>Up / down <input id="vertical" type="range" min="0" max="100" value="50"></label>
 <label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="21000"></label>
 </div>
 </section>
@@ -67,9 +64,6 @@ const width = 128;
 const height = 20;
 const byId = id => document.getElementById(id);
 const file = byId('file');
-const zoom = byId('zoom');
-const horizontal = byId('horizontal');
-const vertical = byId('vertical');
 const cropper = byId('cropper');
 const photo = byId('photo');
 const frame = byId('frame');
@@ -90,6 +84,10 @@ sampler.imageSmoothingQuality = 'high';
 let picture;
 let selection = 0;
 let drag;
+let zoom = 1;
+let horizontal = 50;
+let vertical = 50;
+const maxZoom = 20;
 let previewRequest = null;
 
 function setText(text) {
@@ -136,10 +134,10 @@ function maxCropWidth() {
 }
 
 function crop() {
-  const cropWidth = maxCropWidth() / Number(zoom.value);
+  const cropWidth = maxCropWidth() / zoom;
   const cropHeight = cropWidth * height / width;
-  const left = (picture.width - cropWidth) * Number(horizontal.value) / 100;
-  const top = (picture.height - cropHeight) * Number(vertical.value) / 100;
+  const left = (picture.width - cropWidth) * horizontal / 100;
+  const top = (picture.height - cropHeight) * vertical / 100;
   return {left, top, cropWidth, cropHeight};
 }
 
@@ -205,8 +203,8 @@ file.addEventListener('change', async () => {
     photo.src = thumbnail.toDataURL();
     cropper.hidden = false;
     cropHelp.hidden = false;
-    zoom.value = '1';
-    horizontal.value = vertical.value = '50';
+    zoom = 1;
+    horizontal = vertical = 50;
     updateFrame();
   } catch {
     if (request === selection) status.textContent = 'This image could not be opened. Try a PNG, JPEG, or WebP.';
@@ -214,13 +212,13 @@ file.addEventListener('change', async () => {
     URL.revokeObjectURL(url);
   }
 });
-for (const control of [zoom, horizontal, vertical, budget]) control.addEventListener('input', updateFrame);
+budget.addEventListener('input', updateFrame);
 
 function positionCrop(left, top) {
   const {cropWidth, cropHeight} = crop();
   const clamp = value => Math.max(0, Math.min(100, value));
-  horizontal.value = picture.width > cropWidth ? clamp(100 * left / (picture.width - cropWidth)) : 50;
-  vertical.value = picture.height > cropHeight ? clamp(100 * top / (picture.height - cropHeight)) : 50;
+  horizontal = picture.width > cropWidth ? clamp(100 * left / (picture.width - cropWidth)) : 50;
+  vertical = picture.height > cropHeight ? clamp(100 * top / (picture.height - cropHeight)) : 50;
   updateFrame();
 }
 
@@ -242,8 +240,8 @@ cropper.addEventListener('pointermove', event => {
   if (drag.resize) {
     const delta = (dx + dy * width / height) / 2;
     const maximum = Math.min(picture.width - drag.left, (picture.height - drag.top) * width / height);
-    const nextWidth = Math.max(maxCropWidth() / Number(zoom.max), Math.min(maximum, drag.cropWidth + delta));
-    zoom.value = maxCropWidth() / nextWidth;
+    const nextWidth = Math.max(maxCropWidth() / maxZoom, Math.min(maximum, drag.cropWidth + delta));
+    zoom = maxCropWidth() / nextWidth;
     positionCrop(drag.left, drag.top);
   } else {
     positionCrop(drag.left + dx, drag.top + dy);
@@ -259,8 +257,8 @@ cropper.addEventListener('wheel', event => {
   const old = crop();
   const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
   const steps = Math.max(-2, Math.min(2, event.deltaY * unit / 100));
-  const next = Number(zoom.value) * Math.exp(-steps * 0.18);
-  zoom.value = Math.max(Number(zoom.min), Math.min(Number(zoom.max), next));
+  const next = zoom * Math.exp(-steps * 0.18);
+  zoom = Math.max(1, Math.min(maxZoom, next));
   const resized = crop();
   const anchorX = (event.clientX - bounds.left) * picture.width / bounds.width;
   const anchorY = (event.clientY - bounds.top) * picture.height / bounds.height;
