@@ -34,7 +34,7 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <img id="photo" alt="Source image with banner crop outline" draggable="false">
 <div id="frame" aria-hidden="true"><span id="handle"></span></div>
 </div>
-<p id="crop-help" hidden>Drag the frame to move it. Drag the teal corner or use Zoom to resize. The frame keeps the banner’s proportions.</p>
+<p id="crop-help" hidden>Drag to move the frame. Drag the teal corner, use the Zoom slider, or scroll over the photo to resize it.</p>
 <div class="controls">
 <label>Zoom <input id="zoom" type="range" min="1" max="20" step=".01" value="1"></label>
 <label>Left / right <input id="horizontal" type="range" min="0" max="100" value="50"></label>
@@ -252,6 +252,24 @@ cropper.addEventListener('pointermove', event => {
 });
 cropper.addEventListener('lostpointercapture', () => { drag = undefined; });
 cropper.addEventListener('dragstart', event => event.preventDefault());
+cropper.addEventListener('wheel', event => {
+  if (!picture || drag || event.ctrlKey || event.metaKey || !event.deltaY) return;
+  const bounds = photo.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  event.preventDefault();
+  const old = crop();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? bounds.height : 1;
+  const steps = Math.max(-2, Math.min(2, event.deltaY * unit / 100));
+  const next = Number(zoom.value) * Math.exp(-steps * 0.18);
+  zoom.value = Math.max(Number(zoom.min), Math.min(Number(zoom.max), next));
+  const resized = crop();
+  const anchorX = (event.clientX - bounds.left) * picture.width / bounds.width;
+  const anchorY = (event.clientY - bounds.top) * picture.height / bounds.height;
+  const fraction = value => Math.max(0, Math.min(1, value));
+  const x = fraction((anchorX - old.left) / old.cropWidth);
+  const y = fraction((anchorY - old.top) / old.cropHeight);
+  positionCrop(old.left + x * (old.cropWidth - resized.cropWidth), old.top + y * (old.cropHeight - resized.cropHeight));
+}, { passive: false });
 
 copy.addEventListener('click', async () => {
   try {
