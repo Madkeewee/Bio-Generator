@@ -15,7 +15,7 @@ section{background:#1c2634;border:1px solid #354256;border-radius:14px;padding:2
 .controls,.actions{display:flex;flex-wrap:wrap;gap:16px;margin-top:16px}label{display:grid;gap:6px;flex:1;min-width:140px}
 input,button,textarea{font:inherit}input[type=range]{width:100%;accent-color:#69dfd0}
 canvas{width:100%;height:auto;display:block;image-rendering:pixelated;background:#10151d;border-radius:6px}
-#cropper{position:relative;display:table;max-width:100%;margin:14px auto 0;overflow:hidden;touch-action:none;cursor:move}
+#cropper{position:relative;display:table;max-width:100%;margin:14px auto 0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move}
 #cropper[hidden]{display:none}#photo{display:block;max-width:100%;max-height:320px;pointer-events:none}
 #frame{position:absolute;border:2px solid #69dfd0;box-shadow:0 0 0 100vmax #0a1016aa;pointer-events:none}
 #handle{display:block;position:absolute;right:0;bottom:0;width:20px;height:20px;border:2px solid #102123;border-radius:4px;background:#69dfd0;pointer-events:auto;cursor:nwse-resize;touch-action:none}
@@ -229,6 +229,7 @@ cropper.addEventListener('pointerdown', event => {
   if (!picture || event.button !== 0) return;
   const bounds = photo.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return;
+  event.preventDefault();
   drag = { ...crop(), x: event.clientX, y: event.clientY,
     scaleX: picture.width / bounds.width, scaleY: picture.height / bounds.height,
     resize: event.target === handle, pointer: event.pointerId };
@@ -236,6 +237,7 @@ cropper.addEventListener('pointerdown', event => {
 });
 cropper.addEventListener('pointermove', event => {
   if (!picture || drag?.pointer !== event.pointerId) return;
+  event.preventDefault();
   const dx = (event.clientX - drag.x) * drag.scaleX;
   const dy = (event.clientY - drag.y) * drag.scaleY;
   if (drag.resize) {
@@ -249,6 +251,7 @@ cropper.addEventListener('pointermove', event => {
   }
 });
 cropper.addEventListener('lostpointercapture', () => { drag = undefined; });
+cropper.addEventListener('dragstart', event => event.preventDefault());
 
 copy.addEventListener('click', async () => {
   try {
