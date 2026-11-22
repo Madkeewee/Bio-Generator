@@ -36,7 +36,7 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 </div>
 <p id="crop-help" hidden>Drag to move the frame. Drag the teal corner or scroll over the photo to resize it.</p>
 <div class="controls">
-<label>Banner width <select id="banner-width"><option value="full">Full bio</option><option value="standard">Standard</option></select></label>
+<label>Banner width <select id="banner-width"><option value="full">Full bio (PC)</option><option value="android">Android fit</option><option value="standard">Standard</option></select></label>
 <label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="24000"></label>
 </div>
 </section>
@@ -62,7 +62,8 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 </main>
 <script>
 const layouts = {
-  full: { width: 176, height: 26, budget: 24000 },
+  full: { width: 176, height: 26, budget: 24000, size: 8 },
+  android: { width: 176, height: 26, budget: 24000, size: 6 },
   standard: { width: 128, height: 20, budget: 21000 }
 };
 let { width, height } = layouts.full;
@@ -134,7 +135,7 @@ function encode(pixels, sampleWidth, colorStep) {
   };
 }
 
-function encodeFull(pixels, tolerance) {
+function encodeFull(pixels, tolerance, size) {
   const rendered = context.createImageData(width, height);
   const rows = [];
   for (let y = 0; y < height; y++) {
@@ -163,8 +164,7 @@ function encodeFull(pixels, tolerance) {
   }
   return {
     rendered,
-    text: '<align=center><size=8><line-height=43%>' + rows.join('<br>') +
-      '</line-height></size></align>'
+    text: '<align=center><size=' + size + '><line-height=43%>' + rows.join('<br>')
   };
 }
 
@@ -204,10 +204,10 @@ function refresh() {
   const pixels = sampler.getImageData(0, 0, width, height).data;
   const limit = Math.max(4000, Math.min(56445, Number(budget.value) || layouts[bannerWidth.value].budget));
   const settings = [[1,1],[1,8],[1,16],[1,32],[2,16],[2,32],[3,32],[4,32],[4,64],[8,64],[16,128],[32,128],[64,128],[128,128]];
-  const full = bannerWidth.value === 'full';
-  const attempts = full ? [0, 8, 16, 24, 36, 48, 64, 84, 110, 150, 200, 280, 400, 560, 765] : settings;
+  const { size } = layouts[bannerWidth.value];
+  const attempts = size ? [0, 8, 16, 24, 36, 48, 64, 84, 110, 150, 200, 280, 400, 560, 765] : settings;
   for (const attempt of attempts) {
-    const banner = full ? encodeFull(pixels, attempt) : encode(pixels, ...attempt);
+    const banner = size ? encodeFull(pixels, attempt, size) : encode(pixels, ...attempt);
     if (banner.text.length <= limit) {
       context.putImageData(banner.rendered, 0, 0);
       setText(banner.text);
