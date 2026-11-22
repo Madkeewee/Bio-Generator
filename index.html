@@ -36,12 +36,13 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 </div>
 <p id="crop-help" hidden>Drag to move the frame. Drag the teal corner or scroll over the photo to resize it.</p>
 <div class="controls">
-<label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="21000"></label>
+<label>Banner width <select id="banner-width"><option value="full">Full bio</option><option value="standard">Standard</option></select></label>
+<label>Character budget <input id="budget" type="number" min="4000" max="56445" step="1" value="24000"></label>
 </div>
 </section>
 <section aria-label="Banner preview and export">
 <h2>2. Preview and export</h2>
-<canvas id="preview" width="128" height="20" aria-label="128 by 20 tile banner preview"></canvas>
+<canvas id="preview" width="176" height="26" aria-label="Banner preview"></canvas>
 <output id="status" aria-live="polite">Choose an image to get started.</output>
 <div class="actions">
 <button id="copy" disabled>Copy bio text</button>
@@ -60,8 +61,11 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 </div>
 </main>
 <script>
-const width = 128;
-const height = 20;
+const layouts = {
+  full: { width: 176, height: 26, budget: 24000 },
+  standard: { width: 128, height: 20, budget: 21000 }
+};
+let { width, height } = layouts.full;
 const byId = id => document.getElementById(id);
 const file = byId('file');
 const cropper = byId('cropper');
@@ -70,6 +74,7 @@ const frame = byId('frame');
 const handle = byId('handle');
 const cropHelp = byId('crop-help');
 const budget = byId('budget');
+const bannerWidth = byId('banner-width');
 const preview = byId('preview');
 const status = byId('status');
 const result = byId('result');
@@ -129,6 +134,40 @@ function encode(pixels, sampleWidth, colorStep) {
   };
 }
 
+function encodeFull(pixels, tolerance) {
+  const rendered = context.createImageData(width, height);
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    const runs = [];
+    for (let x = 0; x < width;) {
+      const start = x;
+      const sum = [0, 0, 0];
+      do {
+        const offset = (y * width + x) * 4;
+        for (let c = 0; c < 3; c++) sum[c] += pixels[offset + c];
+        x++;
+        if (x === width) break;
+        const next = (y * width + x) * 4;
+        const distance = sum.reduce((total, value, c) =>
+          total + Math.abs(value / (x - start) - pixels[next + c]), 0);
+        if (distance > tolerance) break;
+      } while (x < width);
+      const rgb = sum.map(value => Math.round(value / (x - start)));
+      const hex = rgb.map(value => value.toString(16).padStart(2, '0')).join('');
+      runs.push('<mark=#' + hex + '>' + 'X'.repeat(x - start) + '</mark>');
+      for (let tile = start; tile < x; tile++) {
+        rendered.data.set([...rgb, 255], (y * width + tile) * 4);
+      }
+    }
+    rows.push(runs.join(''));
+  }
+  return {
+    rendered,
+    text: '<align=center><size=8><line-height=43%>' + rows.join('<br>') +
+      '</line-height></size></align>'
+  };
+}
+
 function maxCropWidth() {
   return Math.min(picture.width, picture.height * width / height);
 }
@@ -163,14 +202,16 @@ function refresh() {
   sampler.fillRect(0, 0, width, height);
   sampler.drawImage(picture, left, top, cropWidth, cropHeight, 0, 0, width, height);
   const pixels = sampler.getImageData(0, 0, width, height).data;
-  const limit = Math.max(4000, Math.min(56445, Number(budget.value) || 21000));
+  const limit = Math.max(4000, Math.min(56445, Number(budget.value) || layouts[bannerWidth.value].budget));
   const settings = [[1,1],[1,8],[1,16],[1,32],[2,16],[2,32],[3,32],[4,32],[4,64],[8,64],[16,128],[32,128],[64,128],[128,128]];
-  for (const [sampleWidth, colorStep] of settings) {
-    const banner = encode(pixels, sampleWidth, colorStep);
+  const full = bannerWidth.value === 'full';
+  const attempts = full ? [0, 8, 16, 24, 36, 48, 64, 84, 110, 150, 200, 280, 400, 560, 765] : settings;
+  for (const attempt of attempts) {
+    const banner = full ? encodeFull(pixels, attempt) : encode(pixels, ...attempt);
     if (banner.text.length <= limit) {
       context.putImageData(banner.rendered, 0, 0);
       setText(banner.text);
-      status.textContent = banner.text.length.toLocaleString() + ' characters · 128 × 20 tiles';
+      status.textContent = banner.text.length.toLocaleString() + ' characters · ' + width + ' × ' + height + ' tiles';
       return;
     }
   }
@@ -213,6 +254,16 @@ file.addEventListener('change', async () => {
   }
 });
 budget.addEventListener('input', updateFrame);
+bannerWidth.addEventListener('change', () => {
+  const layout = layouts[bannerWidth.value];
+  width = layout.width;
+  height = layout.height;
+  budget.value = layout.budget;
+  preview.width = source.width = width;
+  preview.height = source.height = height;
+  sampler.imageSmoothingQuality = 'high';
+  updateFrame();
+});
 
 function positionCrop(left, top) {
   const {cropWidth, cropHeight} = crop();
