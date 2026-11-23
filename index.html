@@ -124,9 +124,10 @@ function encode(pixels, tolerance) {
     }
     rows.push(runs.join(''));
   }
+  // At 176 columns, size 6.5 fit BlueStacks without the row wrapping seen at size 8.
   return {
     rendered,
-    text: '<align=center><size=6><line-height=43%>' + rows.join('<br>')
+    text: '<align=center><size=6.5><line-height=43%>' + rows.join('<br>')
   };
 }
 
