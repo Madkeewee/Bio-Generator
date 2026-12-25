@@ -636,69 +636,86 @@ function showBanner(banner) {
 function encodePhone(pixels, limit) {
   const prefix = '<size=10><line-height=43%><align=center>';
   const separator = '<br><align=center>';
-  const tagLength = '<mark=#000000>'.length;
-  const maxRuns = Math.floor((limit - prefix.length - width * height -
-    (height - 1) * separator.length - '</mark>'.length) / tagLength);
-  const rendered = context.createImageData(width, height);
-  const rows = [];
-  const candidates = [];
-
-  for (let y = 0; y < height; y++) {
-    const sums = Array.from({length: width + 1}, () => [0, 0, 0]);
-    for (let x = 0; x < width; x++) {
-      const p = (y * width + x) * 4;
-      for (let c = 0; c < 3; c++) sums[x + 1][c] = sums[x][c] + pixels[p + c];
+  const maxRuns = Math.floor((limit-prefix.length-width*height-(height-1)*separator.length-7)/14);
+  if(maxRuns<height)return null;
+  const metric=[2,4,1];
+  const distance=(a,b)=>metric.reduce((v,w,c)=>v+w*(a[c]-b[c])**2,0);
+  const colors=Array.from({length:width*height},(_,i)=>Array.from(pixels.slice(i*4,i*4+3)));
+  // A shared palette keeps one surface consistent between rows. No dithering.
+  const palette=[colors[Math.floor(colors.length/2)].slice()];
+  const nearest=colors.map(c=>distance(c,palette[0]));
+  for(let n=1;n<16;n++){
+    let best=0;for(let i=1;i<colors.length;i++)if(nearest[i]>nearest[best])best=i;
+    if(nearest[best]<1)break;
+    palette.push(colors[best].slice());
+    for(let i=0;i<colors.length;i++)nearest[i]=Math.min(nearest[i],distance(colors[i],palette[n]));
+  }
+  for(let iteration=0;iteration<7;iteration++){
+    const sums=palette.map(()=>[0,0,0,0]);
+    for(const color of colors){
+      let best=0;for(let j=1;j<palette.length;j++)if(distance(color,palette[j])<distance(color,palette[best]))best=j;
+      for(let c=0;c<3;c++)sums[best][c]+=color[c];sums[best][3]++;
     }
-    const row = [];
-    function segment(start, end) {
-      const total = sums[end].map((sum, c) => sum - sums[start][c]);
-      return {start, end, rgb: total.map(sum => Math.round(sum / (end - start)))};
+    for(let j=0;j<palette.length;j++)if(sums[j][3])palette[j]=sums[j].slice(0,3).map(v=>Math.round(v/sums[j][3]));
+  }
+  // Find the best row segments globally, rather than repeatedly splitting large
+  // flat bands. Edge weighting protects small dark features beside lighter skin.
+  const maxK=Math.min(width,Math.max(16,Math.ceil(maxRuns/height)*3));
+  const rows=[];
+  for(let y=0;y<height;y++){
+    const sums=Array.from({length:5},()=>new Float64Array(width+1));
+    for(let x=0;x<width;x++){
+      const color=colors[y*width+x],left=colors[y*width+Math.max(0,x-1)],right=colors[y*width+Math.min(width-1,x+1)];
+      const weight=1+Math.min(2,Math.sqrt(Math.max(distance(color,left),distance(color,right)))/160);
+      sums[0][x+1]=sums[0][x]+weight;
+      for(let c=0;c<3;c++)sums[c+1][x+1]=sums[c+1][x]+weight*color[c];
+      sums[4][x+1]=sums[4][x]+weight*metric.reduce((v,w,c)=>v+w*color[c]**2,0);
     }
-    function propose(run) {
-      let best = 0;
-      let split = 0;
-      for (let x = run.start + 1; x < run.end; x++) {
-        const leftSize = x - run.start;
-        const rightSize = run.end - x;
-        const improvement = [2, 4, 1].reduce((score, weight, c) => {
-          const left = (sums[x][c] - sums[run.start][c]) / leftSize;
-          const right = (sums[run.end][c] - sums[x][c]) / rightSize;
-          return score + weight * (left - right) ** 2;
-        }, 0) * leftSize * rightSize / (leftSize + rightSize);
-        if (improvement > best) {
-          best = improvement;
-          split = x;
-        }
+    const stride=width+1,cost=new Float64Array(stride*stride),choice=new Uint8Array(stride*stride);
+    for(let a=0;a<width;a++)for(let b=a+1;b<=width;b++){
+      const w=sums[0][b]-sums[0][a],sum=[1,2,3].map(c=>sums[c][b]-sums[c][a]);
+      let best=Infinity,selected=0;
+      for(let j=0;j<palette.length;j++){
+        const p=palette[j];let error=sums[4][b]-sums[4][a];
+        for(let c=0;c<3;c++)error+=metric[c]*(w*p[c]*p[c]-2*p[c]*sum[c]);
+        if(error<best){best=error;selected=j}
       }
-      if (split) candidates.push({run, row, split, score: best, segment, propose});
+      cost[a*stride+b]=Math.max(0,best);choice[a*stride+b]=selected;
     }
-    const full = segment(0, width);
-    row.push(full);
-    rows.push(row);
-    propose(full);
-  }
-
-  for (let count = height; count < maxRuns && candidates.length; count++) {
-    let best = 0;
-    for (let i = 1; i < candidates.length; i++) {
-      if (candidates[i].score > candidates[best].score) best = i;
+    const dp=Array.from({length:maxK+1},()=>new Float64Array(stride).fill(Infinity));
+    const cut=Array.from({length:maxK+1},()=>new Uint8Array(stride));dp[0][0]=0;
+    for(let k=1;k<=maxK;k++)for(let b=k;b<=width;b++)for(let a=k-1;a<b;a++){
+      const error=dp[k-1][a]+cost[a*stride+b];
+      if(error<dp[k][b]){dp[k][b]=error;cut[k][b]=a}
     }
-    const [{run, row, split, segment, propose}] = candidates.splice(best, 1);
-    const left = segment(run.start, split);
-    const right = segment(split, run.end);
-    row.splice(row.indexOf(run), 1, left, right);
-    propose(left);
-    propose(right);
+    rows.push({dp,cut,choice,stride});
   }
-
-  const code = rows.map((row, y) => row.map(({start, end, rgb}) => {
-    const rgba = [...rgb, 255];
-    for (let x = start; x < end; x++) rendered.data.set(rgba, (y * width + x) * 4);
-    const hex = rgb.map(value => value.toString(16).padStart(2, '0')).join('');
-    return '<mark=#' + hex + '>' + 'X'.repeat(end - start);
-  }).join('')).join(separator);
-  return {rendered, text: prefix + code + '</mark>'};
+  const total=Array.from({length:height+1},()=>new Float64Array(maxRuns+1).fill(Infinity));
+  const counts=Array.from({length:height+1},()=>new Uint8Array(maxRuns+1));total[0][0]=0;
+  for(let y=1;y<=height;y++)for(let n=y;n<=maxRuns;n++)for(let k=1;k<=Math.min(maxK,n);k++){
+    const error=total[y-1][n-k]+rows[y-1].dp[k][width];
+    if(error<total[y][n]){total[y][n]=error;counts[y][n]=k}
+  }
+  let remaining=maxRuns;const allocations=[];
+  for(let y=height;y>0;y--){allocations[y-1]=counts[y][remaining];remaining-=allocations[y-1]}
+  const rendered=context.createImageData(width,height),encoded=[];
+  for(let y=0;y<height;y++){
+    const row=rows[y],segments=[];let end=width;
+    for(let k=allocations[y];k>0;k--){const start=row.cut[k][end];segments.unshift({start,end,rgb:palette[row.choice[start*row.stride+end]]});end=start}
+    let line='',last='';
+    for(const {start,end,rgb} of segments){
+      const hex=rgb.map(c=>c.toString(16).padStart(2,'0')).join('');
+      if(hex!==last){line+='<mark=#'+hex+'>';last=hex}
+      line+='X'.repeat(end-start);
+      for(let x=start;x<end;x++)rendered.data.set([...rgb,255],(y*width+x)*4);
+    }
+    encoded.push(line);
+  }
+  const text=prefix+encoded.join(separator)+'</mark>';
+  return text.length<=limit?{rendered,text}:null;
 }
+
+
 
 function maxCropWidth() {
   return Math.min(picture.width, picture.height * cropAspect());
