@@ -46,13 +46,31 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 #photo-options summary{cursor:pointer}
 #photo-options input[type=checkbox]{width:auto}
 #photo-options label{display:block;margin:8px 0}
+
+[hidden]{display:none!important}
+.entry-header{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.entry-header h1{margin:0}.entry-header label{flex:0 1 210px}
+#language{padding:10px;background:#1c2634;color:#edf1f7;border:1px solid #52647b;border-radius:8px}
+#deviceStart{margin-top:20px}#deviceStart [role=tablist]{display:flex;gap:10px;flex-wrap:wrap}
+[data-device]{background:#2a3b50;color:#edf1f7;border:2px solid transparent;min-height:48px;flex:1}
+[data-device][aria-selected=true]{border-color:#69dfd0;background:#163b3b}
+button:focus-visible,select:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#generatorWorkspace{min-width:0;margin:0;padding:0;border:0}
+#generatorWorkspace.locked{opacity:.12;filter:blur(3px);pointer-events:none;user-select:none;max-height:220px;overflow:hidden}
+#modeNote{padding:12px;border-left:3px solid #69dfd0;background:#1c2634;color:#edf1f7}
 </style>
 <main>
-<h1>Bio Generator</h1>
+<div class="entry-header"><h1>Bio Generator</h1><label>Language<select id="language"><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option></select></label></div>
+<section id="deviceStart"><h2>Choose where you will paste the code</h2>
+<div role="tablist" aria-label="Device"><button type="button" role="tab" id="tab-pc" data-device="pc" aria-selected="false" aria-controls="generatorWorkspace">PC · Full detail</button><button type="button" role="tab" id="tab-iphone" data-device="iphone" aria-selected="false" aria-controls="generatorWorkspace" tabindex="-1">iPhone · Direct paste</button></div>
+<p>Changing tabs clears the current draft. Copy or download it first.</p>
+<p id="startHint" role="status">Choose PC or iPhone above to unlock the generator.</p>
+</section><p id="modeNote" role="status" hidden></p>
+<fieldset id="generatorWorkspace" class="locked" disabled inert role="tabpanel" aria-labelledby="tab-pc">
 <div class="layout">
 <div>
 <section aria-label="Image options">
-<h2>1. Choose an image or paste code</h2>
+<h2 id="imageHeading">1. Choose an image or paste code</h2>
 <label>Choose an image <input id="file" type="file" accept="image/*"></label>
 <details id="importBox" class="bioLab">
 <summary>Paste an existing static bio</summary>
@@ -139,7 +157,7 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <button id="phone" disabled>Use detailed layout</button>
 <button id="share" hidden disabled>Share .txt file</button>
 </div>
-<p>Paste the full bio code into the Dark War PC client to save it for viewing on PC and iPhone.</p>
+<p id="saveInstructions">On PC: copy the full bio code, open your bio in Dark War and press Ctrl+V to paste. Save, then check the banner from another account.</p>
 <label>Bio text <textarea id="result" readonly spellcheck="false"></textarea></label><details class="bioLab" id="verifyPanel">
 <summary>Paste-back check</summary>
 <p>After saving, reopen the bio editor in the game, copy all the text and paste it here. Keep your original draft open for an exact comparison. This checks the text only. Check the public profile separately.</p>
@@ -164,7 +182,7 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <div class="tips">
 <div><h3>Start with one subject</h3><p>Zoom in until the important part fills most of the height. For a car, keep the wheels and spoiler in frame. For a portrait, focus on the eyes and expression.</p></div>
 <div><h3>Keep the background quiet</h3><p>Use a solid colour or a soft gradient that contrasts with the subject. Crowds, rain and tiny lights use up characters that could show detail in the subject.</p></div>
-<div><h3>Check it small</h3><p>Leave space around the edges. If details merge, crop closer or use stronger lighting. Keep lettering short and bold. Leave the budget at 32,000 for maximum detail.</p></div>
+<div><h3>Check it small</h3><p id="detailTip">Leave space around the edges. If details merge, crop closer or use stronger lighting. Keep lettering short and bold. Leave the budget at 32,000 for maximum detail.</p></div>
 </div>
 <div class="promptbox">
 <h3>Make an AI image prompt</h3>
@@ -175,8 +193,9 @@ p{color:#bac6d7;line-height:1.5}output{display:block;margin-top:12px}
 <textarea id="prompt-text" rows="6" readonly></textarea>
 <div class="actions"><button type="button" id="copy-prompt">Copy prompt</button><output id="prompt-status" aria-live="polite"></output></div>
 </div>
-<p style="margin:14px 0 0">The detailed bio uses 163 × 48 tiles at font size 6. Paste the full code on PC and check the saved banner from another account. The game displays them in a wide strip, so ask for an 8:1 picture. If the image tool offers only standard sizes, keep the important details in the middle horizontal strip and crop here.</p>
+<p id="pcTechnical" style="margin:14px 0 0">The detailed bio uses 163 × 48 tiles at font size 6. Paste the full code on PC and check the saved banner from another account. The game displays them in a wide strip, so ask for an 8:1 picture. If the image tool offers only standard sizes, keep the important details in the middle horizontal strip and crop here.</p>
 </section>
+</fieldset>
 </main>
 <script>
 const presets = {
@@ -320,6 +339,18 @@ function checkBack(){
     report.unshift(ref.startsWith(s)?'Cut short by '+(ref.length-s.length)+' characters.':
       'First difference at character '+(i+1)+' (row '+ref.slice(0,i).split('<br>').length+').');
   }else report.unshift('No draft to compare.');
+  if (quality.value === 'mobile') {
+    const rows = s.split('<br>');
+    const complete = rows.filter(row => {
+      const plain = row.replace(/<(?:size=10|line-height=43%|align=center|mark=#[a-f0-9]{6}|\/mark)>/gi,'');
+      return plain === 'X'.repeat(96);
+    }).length;
+    report.push(complete + '/14 complete rows');
+    if(complete!==14 || rows.length!==14 || s.length>3900) warning=true;
+    checkInfo.dataset.warn=String(warning);
+    checkInfo.textContent=report.join(' · ');
+    return;
+  }
   if(s.length>32000){warning=true;report.push('Over 32,000');}
   const normalized=s.replace(/(X+)(?=<mark=)/g,'$1</mark>');
   const header=normalized.match(/^<align=(center|left)><size=6>/); if(header){
@@ -491,6 +522,7 @@ byId('tryCar').onclick=()=>{
 
 
 function setText(text) {
+  if (quality.value === 'mobile' && text.length > 3900) text = '';
   result.value = text;
   checkBack();
   copy.disabled = !text;
@@ -1177,5 +1209,142 @@ share.addEventListener('click', async () => {
  catch{field.focus();field.select();field.setSelectionRange(0,field.value.length);let ok=false;try{ok=document.execCommand('copy')}catch{}msg.textContent=ok?'Prompt copied.':'Prompt selected. Use Copy on your device.'}
  })
 })()
+
+// Shared by the online and self-contained offline editions.
+let entryMode = null;
+const workspace = byId('generatorWorkspace');
+function chooseDevice(mode) {
+  if (entryMode === mode) return;
+  ++selection;
+  resetPaint();
+  picture = originalImage = undefined;
+  file.value = '';
+  staticCode.value = returned.value = '';
+  cropper.hidden = cropHelp.hidden = photoOptions.hidden = true;
+  rotation.value = 0;
+  rotation.disabled = phone.disabled = true;
+  photoPreviews.clear();
+  context.clearRect(0, 0, preview.width, preview.height);
+  setText('');
+  entryMode = mode;
+  const mobile = mode === 'iphone';
+  for (const button of document.querySelectorAll('[data-device]')) {
+    const active = button.dataset.device === mode;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  }
+  workspace.disabled = false;
+  workspace.inert = false;
+  workspace.classList.remove('locked');
+  workspace.setAttribute('aria-labelledby', 'tab-' + mode);
+  byId('startHint').hidden = true;
+  byId('modeNote').hidden = false;
+  byId('modeNote').textContent = mobile
+    ? 'iPhone test mode · Static · 96 × 14 tiles · Maximum 3,900 characters. This layout still needs an in-game iPhone test.'
+    : 'PC mode · 163 × 48 tiles · Up to 32,000 characters. Static banners and painted animation.';
+  byId('saveInstructions').textContent = mobile
+    ? 'On iPhone: tap Copy bio text. Open your bio in Dark War, select the old text, then paste and save. Restart the game and check your profile from another account. Copy the saved code back here to check for truncation.'
+    : 'On PC: copy the full bio code, open your bio in Dark War and press Ctrl+V to paste. Save, then check the banner from another account.';
+  byId('imageHeading').textContent = mobile ? '1. Choose an image' : '1. Choose an image or paste code';
+  byId('detailTip').textContent = mobile
+    ? 'For iPhone, use one large subject, a plain background and very short lettering. The 3,900-character limit means less detail than PC mode.'
+    : 'Leave space around the edges. If details merge, crop closer or use stronger lighting. Keep lettering short and bold. Leave the budget at 32,000 for maximum detail.';
+  byId('pcTechnical').hidden = mobile;
+  for (const id of ['importBox', 'paintPanel']) byId(id).hidden = mobile;
+  quality.closest('label').hidden = true;
+  phone.hidden = true;
+  quality.value = mobile ? 'mobile' : 'detailed';
+  quality.dispatchEvent(new Event('change'));
+  status.textContent = 'Choose an image to begin.';
+  translateUI();
+}
+document.querySelectorAll('[data-device]').forEach(button => {
+  button.addEventListener('click', () => chooseDevice(button.dataset.device));
+  button.addEventListener('keydown', event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const target = event.key === 'Home' ? 'pc' : event.key === 'End' ? 'iphone' : button.dataset.device === 'pc' ? 'iphone' : 'pc';
+    chooseDevice(target);
+    byId('tab-' + target).focus();
+  });
+});
+
+const translations = {"Language":["Idioma","Langue"],"Choose where you will paste the code":["Elige dónde vas a pegar el código","Choisissez où vous collerez le code"],"PC · Full detail":["PC · Máximo detalle","PC · Tous les détails"],"iPhone · Direct paste":["iPhone · Pegado directo","iPhone · Collage direct"],"Choose PC or iPhone above to unlock the generator.":["Elige PC o iPhone arriba para activar el generador.","Choisissez PC ou iPhone ci-dessus pour activer le générateur."],"Changing tabs clears the current draft. Copy or download it first.":["Cambiar de pestaña borra el borrador actual. Cópialo o descárgalo primero.","Changer d’onglet efface le brouillon actuel. Copiez-le ou téléchargez-le d’abord."],"iPhone test mode · Static · 96 × 14 tiles · Maximum 3,900 characters. This layout still needs an in-game iPhone test.":["Prueba en iPhone · Estático · 96 × 14 celdas · Máximo 3.900 caracteres. Este formato aún debe probarse en el juego en iPhone.","Test iPhone · Statique · 96 × 14 cellules · Maximum 3 900 caractères. Ce format doit encore être testé dans le jeu sur iPhone."],"PC mode · 163 × 48 tiles · Up to 32,000 characters. Static banners and painted animation.":["Modo PC · 163 × 48 celdas · Hasta 32.000 caracteres. Banners estáticos y animación pintada.","Mode PC · 163 × 48 cellules · Jusqu’à 32 000 caractères. Bannières statiques et animation peinte."],"On iPhone: tap Copy bio text. Open your bio in Dark War, select the old text, then paste and save. Restart the game and check your profile from another account. Copy the saved code back here to check for truncation.":["En iPhone: pulsa Copiar código. Abre tu biografía en Dark War, selecciona el texto anterior, pega y guarda. Reinicia el juego y revisa tu perfil desde otra cuenta. Vuelve a copiar aquí el código guardado para comprobar si está recortado.","Sur iPhone : touchez Copier le code. Ouvrez votre bio dans Dark War, sélectionnez l’ancien texte, collez et enregistrez. Redémarrez le jeu et vérifiez votre profil depuis un autre compte. Recopiez ici le code enregistré pour vérifier s’il a été tronqué."],"On PC: copy the full bio code, open your bio in Dark War and press Ctrl+V to paste. Save, then check the banner from another account.":["En PC: copia todo el código, abre tu biografía en Dark War y pulsa Ctrl+V para pegarlo. Guarda y revisa el banner desde otra cuenta.","Sur PC : copiez tout le code, ouvrez votre bio dans Dark War et appuyez sur Ctrl+V pour coller. Enregistrez, puis vérifiez la bannière depuis un autre compte."],"For iPhone, use one large subject, a plain background and very short lettering. The 3,900-character limit means less detail than PC mode.":["Para iPhone, usa un sujeto grande, un fondo sencillo y texto muy corto. El límite de 3.900 caracteres permite menos detalle que el modo PC.","Pour iPhone, utilisez un grand sujet, un fond uni et un texte très court. La limite de 3 900 caractères offre moins de détails que le mode PC."],"Choose an image to begin.":["Elige una imagen para comenzar.","Choisissez une image pour commencer."],"1. Choose an image or paste code":["1. Elige una imagen o pega código","1. Choisissez une image ou collez du code"],"Choose an image":["Elegir imagen","Choisir une image"],"Paste an existing static bio":["Pegar una biografía estática existente","Coller une bio statique existante"],"Paste the full 163 × 48 code, including the opening and closing tags. Loading a valid banner replaces the current draft.":["Pega el código completo de 163 × 48, incluidas las etiquetas de apertura y cierre. Cargar un banner válido sustituye el borrador actual.","Collez tout le code 163 × 48, y compris les balises de début et de fin. Charger une bannière valide remplace le brouillon actuel."],"Static bio code":["Código de biografía estática","Code de bio statique"],"Load & paint":["Cargar y pintar","Charger et peindre"],"Drag to move the frame. Drag the teal corner outward or scroll down to zoom out, even past the photo edges.":["Arrastra para mover el marco. Arrastra la esquina turquesa hacia fuera o desplázate hacia abajo para alejar, incluso más allá de la foto.","Faites glisser le cadre pour le déplacer. Tirez le coin turquoise vers l’extérieur ou faites défiler vers le bas pour dézoomer, même au-delà de la photo."],"Fit whole image with padding":["Ajustar imagen completa con márgenes","Afficher toute l’image avec des marges"],"Banner quality":["Calidad del banner","Qualité de la bannière"],"Detailed · 163 × 48":["Detallado · 163 × 48","Détaillé · 163 × 48"],"Compact · 128 × 20":["Compacto · 128 × 20","Compact · 128 × 20"],"Direct phone paste · 96 × 14":["Pegado directo en móvil · 96 × 14","Collage direct sur téléphone · 96 × 14"],"Character budget":["Límite de caracteres","Limite de caractères"],"Rotation (°)":["Rotación (°)","Rotation (°)"],"2. Preview and export":["2. Vista previa y exportación","2. Aperçu et export"],"Best match":["Más fiel al original","Le plus fidèle"],"Pixel art (sharp)":["Píxel art (nítido)","Pixel art (net)"],"Custom":["Personalizado","Personnalisé"],"More image options":["Más opciones de imagen","Autres options d’image"],"Colors":["Colores","Couleurs"],"Best available":["Mejor disponible","Meilleur résultat possible"],"Scaling":["Escalado","Redimensionnement"],"Smooth":["Suave","Lisse"],"Sharp":["Nítido","Net"],"Remove edge-connected white":["Quitar blanco conectado a los bordes","Retirer le blanc relié aux bords"],"White connected to the crop edges is replaced with the banner background.":["El blanco conectado a los bordes del recorte se sustituye por el fondo del banner.","Le blanc relié aux bords du recadrage est remplacé par le fond de la bannière."],"Brightness":["Brillo","Luminosité"],"Contrast":["Contraste","Contraste"],"Saturation":["Saturación","Saturation"],"Paint animation":["Pintar animación","Peindre une animation"],"Background encoding":["Codificación del fondo","Encodage du fond"],"Standard":["Estándar","Standard"],"Fewer tags · experimental":["Menos etiquetas · experimental","Moins de balises · expérimental"],"Fewer tags saves space for detail and positioned lights. Check the saved result from another account.":["Menos etiquetas deja espacio para detalles y luces. Revisa el resultado guardado desde otra cuenta.","Moins de balises laisse de la place aux détails et aux lumières. Vérifiez le résultat enregistré depuis un autre compte."],"Load a static bio, choose a photo or try the GT-R with its taillights and exhaust already painted. Loading the demo replaces the current draft.":["Carga una biografía estática, elige una foto o prueba el GT-R con luces traseras y escape ya pintados. La demostración sustituye el borrador actual.","Chargez une bio statique, choisissez une photo ou essayez la GT-R avec ses feux arrière et son échappement déjà peints. La démo remplace le brouillon actuel."],"Try Bayside GT-R":["Probar Bayside GT-R","Essayer Bayside GT-R"],"Use the detailed 163 × 48 layout to paint a photo.":["Usa el formato detallado 163 × 48 para pintar una foto.","Utilisez le format détaillé 163 × 48 pour peindre une photo."],"Effect":["Efecto","Effet"],"Taillight":["Luz trasera","Feu arrière"],"Exhaust":["Escape","Échappement"],"Ember":["Brasa","Braise"],"Arc":["Arco eléctrico","Arc électrique"],"Tint":["Tono","Teinte"],"Speed":["Velocidad","Vitesse"],"Slow":["Lento","Lent"],"Pulse":["Pulso","Pulsation"],"Fast":["Rápido","Rapide"],"Rapid":["Muy rápido","Très rapide"],"Spacing":["Separación","Espacement"],"Close":["Cercano","Serré"],"Normal":["Normal","Normal"],"Wide":["Amplio","Large"],"Paint":["Pintar","Peindre"],"Erase":["Borrar","Effacer"],"Undo":["Deshacer","Annuler"],"Clear lights":["Quitar luces","Effacer les lumières"],"Pause":["Pausar","Pause"],"Play":["Reproducir","Lecture"],"Zoom":["Zoom","Zoom"],"Move across banner":["Mover por el banner","Déplacer dans la bannière"],"Tap or drag below. Outlines mark the lights. Zoom and use the slider for precision. Finish cropping first as lights stay on the same tiles.":["Toca o arrastra abajo. Los contornos marcan las luces. Amplía y usa el deslizador para mayor precisión. Termina el recorte primero: las luces permanecen en las mismas celdas.","Touchez ou faites glisser ci-dessous. Les contours indiquent les lumières. Zoomez et utilisez le curseur pour plus de précision. Terminez d’abord le recadrage : les lumières restent sur les mêmes cellules."],"If the code gets too long, nearby colours merge to make room. Clear lights at 32,000 to restore the imported code. The preview below estimates motion and tint. Dark War draws the actual sprites.":["Si el código es demasiado largo, se combinan colores similares. Quita las luces con el límite en 32.000 para restaurar el código importado. La vista previa estima el movimiento y el tono. Dark War dibuja los sprites reales.","Si le code est trop long, les couleurs proches fusionnent. Effacez les lumières avec la limite à 32 000 pour restaurer le code importé. L’aperçu estime le mouvement et la teinte. Dark War affiche les vrais sprites."],"Choose an image or paste a bio · 163 × 48 tiles":["Elige una imagen o pega una biografía · 163 × 48 celdas","Choisissez une image ou collez une bio · 163 × 48 cellules"],"Copy bio text":["Copiar código","Copier le code"],"Download bio text":["Descargar código","Télécharger le code"],"Use detailed layout":["Usar formato detallado","Utiliser le format détaillé"],"Share .txt file":["Compartir archivo .txt","Partager le fichier .txt"],"Bio text":["Código de biografía","Code de la bio"],"Paste-back check":["Comprobar código guardado","Vérifier le code enregistré"],"After saving, reopen the bio editor in the game, copy all the text and paste it here. Keep your original draft open for an exact comparison. This checks the text only. Check the public profile separately.":["Después de guardar, abre el editor de biografía del juego, copia todo el texto y pégalo aquí. Mantén el borrador original abierto para compararlo. Solo se comprueba el texto. Revisa el perfil público por separado.","Après l’enregistrement, rouvrez l’éditeur de bio du jeu, copiez tout le texte et collez-le ici. Gardez le brouillon original ouvert pour comparer. Seul le texte est vérifié. Vérifiez le profil public séparément."],"Code copied back from the game":["Código copiado desde el juego","Code recopié depuis le jeu"],"Clear check":["Limpiar comprobación","Effacer la vérification"],"GT-R example":["Ejemplo GT-R","Exemple GT-R"],"Original image":["Imagen original","Image d’origine"],"Finished bio banner · 128 × 20 tiles":["Banner terminado · 128 × 20 celdas","Bannière terminée · 128 × 20 cellules"],"3. How to make a clear banner":["3. Cómo crear un banner nítido","3. Créer une bannière lisible"],"Start with one subject":["Empieza con un solo sujeto","Commencez par un seul sujet"],"Zoom in until the important part fills most of the height. For a car, keep the wheels and spoiler in frame. For a portrait, focus on the eyes and expression.":["Amplía hasta que lo importante ocupe casi toda la altura. En un coche, conserva ruedas y alerón. En un retrato, céntrate en ojos y expresión.","Zoomez jusqu’à ce que la partie importante occupe presque toute la hauteur. Pour une voiture, gardez les roues et l’aileron. Pour un portrait, privilégiez les yeux et l’expression."],"Keep the background quiet":["Mantén el fondo sencillo","Gardez un fond sobre"],"Use a solid colour or a soft gradient that contrasts with the subject. Crowds, rain and tiny lights use up characters that could show detail in the subject.":["Usa un color liso o un degradado suave que contraste con el sujeto. Multitudes, lluvia y luces pequeñas consumen caracteres que podrían mostrar detalles del sujeto.","Utilisez une couleur unie ou un dégradé doux contrastant avec le sujet. Foule, pluie et petites lumières utilisent des caractères qui pourraient détailler le sujet."],"Check it small":["Revísalo en pequeño","Vérifiez en petit format"],"Leave space around the edges. If details merge, crop closer or use stronger lighting. Keep lettering short and bold. Leave the budget at 32,000 for maximum detail.":["Deja espacio en los bordes. Si los detalles se mezclan, recorta más cerca o usa más luz. Usa texto corto y grueso. Mantén el límite en 32.000 para el máximo detalle.","Laissez de la place aux bords. Si les détails se confondent, recadrez davantage ou éclairez plus. Utilisez un texte court et épais. Gardez la limite à 32 000 pour le maximum de détails."],"Make an AI image prompt":["Crear instrucciones para una imagen con IA","Créer une consigne pour une image IA"],"Describe your subject below. Copy the finished prompt into an AI image tool, save the picture, then choose it in step 1. You can also use an existing photo.":["Describe el sujeto abajo. Copia las instrucciones en una herramienta de imágenes IA, guarda la imagen y elígela en el paso 1. También puedes usar una foto existente.","Décrivez votre sujet ci-dessous. Copiez la consigne dans un outil d’image IA, enregistrez l’image puis choisissez-la à l’étape 1. Vous pouvez aussi utiliser une photo existante."],"What should the banner show?":["¿Qué debe mostrar el banner?","Que doit montrer la bannière ?"],"Your prompt":["Tus instrucciones","Votre consigne"],"Copy prompt":["Copiar instrucciones","Copier la consigne"],"The detailed bio uses 163 × 48 tiles at font size 6. Paste the full code on PC and check the saved banner from another account. The game displays them in a wide strip, so ask for an 8:1 picture. If the image tool offers only standard sizes, keep the important details in the middle horizontal strip and crop here.":["El formato detallado usa 163 × 48 celdas y letra tamaño 6. Pega el código completo en PC y revisa el banner guardado desde otra cuenta. Pide una imagen 8:1. Si la herramienta solo ofrece tamaños estándar, coloca lo importante en la franja horizontal central y recorta aquí.","Le format détaillé utilise 163 × 48 cellules et une police de taille 6. Collez tout le code sur PC et vérifiez depuis un autre compte. Demandez une image 8:1. Si l’outil ne propose que des tailles standard, placez l’essentiel dans la bande horizontale centrale et recadrez ici."],"Over budget":["Supera el límite","Limite dépassée"],"Raise the character budget to export this image.":["Aumenta el límite de caracteres para exportar esta imagen.","Augmentez la limite de caractères pour exporter cette image."],"Bio text selected. Press Ctrl+C or use your device’s Copy command.":["Código seleccionado. Pulsa Ctrl+C o usa Copiar en tu dispositivo.","Code sélectionné. Appuyez sur Ctrl+C ou utilisez Copier sur votre appareil."],"Share is unavailable here. The .txt file was downloaded instead.":["No se puede compartir aquí. Se ha descargado el archivo .txt.","Le partage est indisponible ici. Le fichier .txt a été téléchargé."],"Prompt copied.":["Instrucciones copiadas.","Consigne copiée."],"Prompt selected. Use Copy on your device.":["Instrucciones seleccionadas. Usa Copiar en tu dispositivo.","Consigne sélectionnée. Utilisez Copier sur votre appareil."],"Undo, erase some lights or raise the budget.":["Deshaz, borra luces o aumenta el límite.","Annulez, effacez des lumières ou augmentez la limite."],"Loaded all 48 rows. Paint below or choose a new image to return to cropping.":["Se cargaron las 48 filas. Pinta abajo o elige otra imagen para volver al recorte.","Les 48 lignes sont chargées. Peignez ci-dessous ou choisissez une nouvelle image pour recadrer."],"Exact match.":["Coincidencia exacta.","Correspondance exacte."],"No draft to compare.":["No hay borrador para comparar.","Aucun brouillon à comparer."],"Original colours preserved":["Colores originales conservados","Couleurs d’origine conservées"],"1. Choose an image":["1. Elige una imagen","1. Choisissez une image"],"Compact example · 128 × 20 tiles":["Ejemplo compacto · 128 × 20 celdas","Exemple compact · 128 × 20 cellules"],"Example: a silver wolf with amber eyes against navy blue":["Ejemplo: un lobo plateado con ojos ámbar y fondo azul marino","Exemple : un loup argenté aux yeux ambrés sur fond bleu marine"],"Paste the saved bio here":["Pega aquí la biografía guardada","Collez ici la bio enregistrée"],"Device":["Dispositivo","Appareil"],"Image options":["Opciones de imagen","Options d’image"],"Banner preview and export":["Vista previa y exportación","Aperçu et export de la bannière"],"Banner preview":["Vista previa del banner","Aperçu de la bannière"],"Drag to move the banner crop":["Arrastra para mover el recorte","Faites glisser pour déplacer le recadrage"],"Over 32,000":["Supera 32.000","Dépasse 32 000"],"Check row widths, tags or ending":["Revisa el ancho de las filas, las etiquetas o el final","Vérifiez la largeur des lignes, les balises ou la fin"],"Detailed header missing or another layout":["Falta la cabecera detallada o es otro formato","En-tête détaillé absent ou autre format"]};
+const language = byId('language');
+let locale = 'en';
+try { locale = localStorage.getItem('bio-language') || 'en'; } catch {}
+if (!['en','es','fr'].includes(locale)) locale = 'en';
+language.value = locale;
+const textRecords = new WeakMap();
+function translated(text) {
+  const column = locale === 'es' ? 0 : 1;
+  if (locale === 'en') return text;
+  if (translations[text]) return translations[text][column];
+  // Counters remain live, while source code and user-entered text are never translated.
+  const patterns = [
+    [/^([\d,]+) characters · (\d+) × (\d+) tiles$/, column === 0 ? '$1 caracteres · $2 × $3 celdas' : '$1 caractères · $2 × $3 cellules'],
+    [/^([\d,]+) chars · (\d+) colors$/, column === 0 ? '$1 caracteres · $2 colores' : '$1 caractères · $2 couleurs'],
+    [/^Bio text copied · ([\d,]+) characters$/, column === 0 ? 'Código copiado · $1 caracteres' : 'Code copié · $1 caractères'],
+    [/^Exact match\. ([\d,]+) characters$/, column === 0 ? 'Coincidencia exacta. $1 caracteres' : 'Correspondance exacte. $1 caractères'],
+  ];
+  for (const [pattern, replacement] of patterns) if (pattern.test(text)) return text.replace(pattern, replacement);
+  if (text.includes(' · ')) return text.split(' · ').map(part => translated(part)).join(' · ');
+  return text
+    .replace(/^Cut short by (\d+) characters\.$/, column === 0 ? 'Faltan $1 caracteres.' : 'Il manque $1 caractères.')
+    .replace(/^([\d,]+) characters$/, column === 0 ? '$1 caracteres' : '$1 caractères')
+    .replace(/^(\d+)\/(\d+) complete rows$/, column === 0 ? '$1/$2 filas completas' : '$1/$2 lignes complètes')
+    .replace(/^First difference at character (\d+) \(row (\d+)\)\.$/, column === 0 ? 'Primera diferencia en el carácter $1 (fila $2).' : 'Première différence au caractère $1 (ligne $2).')
+    .replace(/^(\d+) lights$/, column === 0 ? '$1 luces' : '$1 lumières')
+    .replace(/^([\d,]+) animation characters$/, column === 0 ? '$1 caracteres de animación' : '$1 caractères d’animation');
+}
+const attributeRecords = new WeakMap();
+function updatePromptLanguage() {
+  const field=byId('prompt-text');
+  const subject=byId('subject').value.trim() || (locale==='es' ? 'un Nissan GT-R R35 azul metálico visto desde atrás en ángulo bajo, con cuatro luces traseras rojas y fondo ámbar' : locale==='fr' ? 'une Nissan GT-R R35 bleu métallisé vue de trois quarts arrière en contre-plongée, avec quatre feux rouges sur fond ambré' : 'a metallic blue Nissan GT-R R35 seen from a low rear three-quarter angle, with four red taillights against an amber studio background');
+  const ratio=entryMode==='iphone'?'48:7':'8:1';
+  field.value=locale==='es'
+    ? `Crea un banner panorámico cinematográfico de ${subject}. Proporción ${ratio}. Conserva las proporciones naturales del sujeto. Haz que ocupe casi toda la altura, con un pequeño margen. Usa un fondo sencillo de color liso que contraste, luz direccional, siluetas fuertes y bordes nítidos. Concentra el detalle en el sujeto principal. Evita multitudes, partículas pequeñas, texto, bordes y marcas de agua. Debe seguir siendo reconocible en un banner muy pequeño.`
+    : locale==='fr'
+    ? `Crée une bannière panoramique cinématographique représentant ${subject}. Format ${ratio}. Garde les proportions naturelles du sujet. Remplis presque toute la hauteur, avec une petite marge. Utilise un fond uni simple et contrastant, une lumière directionnelle, des silhouettes fortes et des contours nets. Concentre les détails sur le sujet principal. Évite la foule, les petites particules, le texte, les bordures et les filigranes. Le sujet doit rester reconnaissable dans une très petite bannière.`
+    : `Create one cinematic panoramic banner showing ${subject}. Use a ${ratio} landscape composition. Keep natural proportions. Fill most of the strip height with the subject, leaving a small clear margin. Use a simple contrasting solid background, directional light, strong silhouettes and crisp edges. Concentrate detail on the main subject so it stays recognisable in a very small banner. Avoid clutter, tiny particles, captions, borders and watermarks.`;
+}
+function translateUI() {
+  observer.disconnect();
+  document.documentElement.lang = locale;
+  const walker = document.createTreeWalker(document.querySelector('main'), NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement.closest('script,style,textarea,input,#language')) continue;
+    const current = node.nodeValue;
+    if (!current.trim()) continue;
+    let record = textRecords.get(node);
+    if (!record || current !== record.last) record = { source: current };
+    const leading = record.source.match(/^\s*/)[0], trailing = record.source.match(/\s*$/)[0];
+    const next = leading + translated(record.source.trim()) + trailing;
+    if (current !== next) node.nodeValue = next;
+    record.last = next;
+    textRecords.set(node, record);
+  }
+  for(const element of document.querySelectorAll('[placeholder],[aria-label]')) {
+    let records=attributeRecords.get(element)||{};
+    for(const attr of ['placeholder','aria-label']) if(element.hasAttribute(attr)) {
+      const value=element.getAttribute(attr);let record=records[attr];
+      if(!record||record.last!==value)record={source:value};
+      record.last=translated(record.source);element.setAttribute(attr,record.last);records[attr]=record;
+    }
+    attributeRecords.set(element,records);
+  }
+  updatePromptLanguage();
+  observer.observe(document.querySelector('main'), {childList:true, characterData:true, subtree:true});
+}
+const observer = new MutationObserver(translateUI);
+byId('subject').addEventListener('input',updatePromptLanguage);
+language.addEventListener('change', () => {
+  locale = language.value;
+  try { localStorage.setItem('bio-language', locale); } catch {}
+  translateUI();
+});
+translateUI();
+
 </script>
 </html>
